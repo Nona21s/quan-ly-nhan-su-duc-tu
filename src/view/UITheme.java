@@ -3,34 +3,35 @@ package view;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
-import java.awt.Rectangle;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.border.TitledBorder;
-import javax.swing.plaf.basic.BasicGraphicsUtils;
 import javax.swing.table.DefaultTableCellRenderer;
 
 final class UITheme {
-    static final Color BACKGROUND = Color.decode("#F4F7F6");
+   
+    static final Color BACKGROUND = Color.decode("#F5F7FA");   
     static final Color WHITE = Color.WHITE;
-    static final Color BORDER = Color.decode("#CFD8DC");
-    static final Color TEAL = Color.decode("#004D40");
-    static final Color PRIMARY = Color.decode("#00796B");
-    static final Color OCEAN = Color.decode("#1565C0");
-    private static final Color LIGHT_PRIMARY = Color.decode("#D9EEF7");
-    static final Color SELECTED = Color.decode("#CDEBE7");
-    static final Color TABLE_ALT = Color.decode("#F7FBFA");
-    static final Color GRID = Color.decode("#E3EAE8");
-    static final Color DANGER = Color.decode("#C62828");
+    static final Color BORDER = Color.decode("#CBD5E1");       
+    static final Color TEAL = Color.decode("#0F766E");         
+    static final Color PRIMARY = Color.decode("#0284C7");      
+    static final Color OCEAN = Color.decode("#1D4ED8");        
+    private static final Color LIGHT_PRIMARY = Color.decode("#E0F2FE"); 
+    static final Color SELECTED = Color.decode("#DBEAFE");     
+    static final Color TABLE_ALT = Color.decode("#F8FAFC");    
+    static final Color GRID = Color.decode("#E2E8F0");         
+    static final Color DANGER = Color.decode("#DC2626");       
+    private static final Color LIGHT_DANGER = Color.decode("#FEE2E2");  
 
-    private static final Color STATUS_WORKING = Color.decode("#2E7D32");
-    private static final Color STATUS_TRIAL = Color.decode("#1565C0");
-    private static final Color STATUS_LEAVE = Color.decode("#B45309");
-    private static final Color WORKDAY_GOOD = Color.decode("#2E7D32");
-    private static final Color WORKDAY_EXCELLENT = Color.decode("#1B5E20");
+    
+    private static final Color STATUS_WORKING = Color.decode("#15803D");    
+    private static final Color STATUS_TRIAL = Color.decode("#1D4ED8");    
+    private static final Color STATUS_LEAVE = Color.decode("#B45309");      
+    private static final Color WORKDAY_GOOD = Color.decode("#15803D");
+    private static final Color WORKDAY_EXCELLENT = Color.decode("#0F766E");
 
     private UITheme() {
     }
@@ -44,16 +45,21 @@ final class UITheme {
     }
 
     static void styleButton(JButton button) {
-        String text = button.getText();
+        String text = button.getText() == null ? "" : button.getText();
         boolean danger = text.startsWith("Xóa") || text.startsWith("Reset");
-        boolean lightPrimary = text.equals("Thêm nhân viên") || text.equals("Tính ngày công");
         boolean primary = text.startsWith("Thêm") || text.startsWith("Tính")
                 || text.startsWith("Lưu") || text.equals("Áp dụng");
-        Color background = danger ? WHITE : lightPrimary ? LIGHT_PRIMARY
-                : primary ? PRIMARY : Color.decode("#E0E4E6");
-        Color foreground = danger ? DANGER : primary && !lightPrimary ? WHITE : Color.BLACK;
-        Color border = danger ? DANGER : lightPrimary ? OCEAN
-                : primary ? PRIMARY.darker() : BORDER;
+
+        // Dùng nền pastel kết hợp chữ đậm màu để không bao giờ bị chìm chữ
+        Color background = danger ? LIGHT_DANGER
+                : primary ? LIGHT_PRIMARY
+                : Color.decode("#F1F5F9");
+        Color foreground = danger ? DANGER
+                : primary ? OCEAN
+                : Color.decode("#1E293B");
+        Color border = danger ? Color.decode("#FCA5A5")
+                : primary ? Color.decode("#7DD3FC")
+                : BORDER;
 
         button.setUI(new ModernButtonUI());
         button.setBackground(background);
@@ -66,29 +72,36 @@ final class UITheme {
         button.setRolloverEnabled(false);
         button.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(border),
-                BorderFactory.createEmptyBorder(6, 11, 6, 11)));
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
     }
 
     static void styleTextField(JTextField field) {
         field.setBackground(WHITE);
+        field.setForeground(Color.decode("#0F172A"));
+        field.setCaretColor(OCEAN);
         field.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                BorderFactory.createEmptyBorder(5, 7, 5, 7)));
+                BorderFactory.createEmptyBorder(5, 8, 5, 8)));
     }
 
     static void styleTable(JTable table) {
-        table.setRowHeight(30);
+        table.setRowHeight(32);
         table.setBackground(WHITE);
+        table.setForeground(Color.decode("#1E293B"));
         table.setShowGrid(true);
         table.setShowVerticalLines(false);
         table.setGridColor(GRID);
         table.setIntercellSpacing(new java.awt.Dimension(0, 1));
         table.setSelectionBackground(SELECTED);
-        table.setSelectionForeground(Color.BLACK);
+        table.setSelectionForeground(Color.decode("#0F172A"));
+
+    
         table.getTableHeader().setFont(table.getFont().deriveFont(Font.BOLD));
-        table.getTableHeader().setBackground(OCEAN);
-        table.getTableHeader().setForeground(WHITE);
+        table.getTableHeader().setBackground(LIGHT_PRIMARY);
+        table.getTableHeader().setForeground(OCEAN);
+        table.getTableHeader().setOpaque(true);
         table.getTableHeader().setReorderingAllowed(false);
+
         table.setDefaultRenderer(Object.class, new SemanticCellRenderer());
     }
 
@@ -124,7 +137,7 @@ final class UITheme {
                 if (text.contains("Khá") || text.contains("Giỏi")) return WORKDAY_GOOD;
                 if (text.contains("Xuất sắc")) return WORKDAY_EXCELLENT;
             }
-            return Color.BLACK;
+            return Color.decode("#1E293B");
         }
     }
 }
