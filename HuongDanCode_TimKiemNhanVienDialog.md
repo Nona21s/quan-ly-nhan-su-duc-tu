@@ -1,140 +1,84 @@
-# Hướng dẫn chuyên sâu toàn diện: TimKiemNhanVienDialog.java
+# Hướng Dẫn Code: TimKiemNhanVienDialog.java
 
-`TimKiemNhanVienDialog.java` là một cửa sổ bật lên (JDialog) hỗ trợ hệ thống tìm kiếm siêu nhanh. Nó không trực tiếp làm thay đổi danh sách phòng ban, mà nó mượn dữ liệu của phòng ban để hiển thị một bản nháp đã được bộ lọc sàng lọc.
+Lớp `TimKiemNhanVienDialog.java` là hộp thoại `JDialog` dạng Non-Modal, cung cấp công cụ lọc và tìm kiếm nhân viên thời gian thực trên phòng ban đang được chọn.
 
-## 1. Khai báo JDialog (Modal vs Non-Modal)
+---
 
-Cửa sổ này được tạo ra không phải là dạng khóa màn hình (Modal = false).
-
+## 1. Khởi Tạo Hộp Thoại Non-Modal
 ```java
-// Kế thừa JDialog
-public class TimKiemNhanVienDialog extends JDialog {
-    
-    public TimKiemNhanVienDialog(JFrame owner, PhongBan phongBan) {
-        // false ở đây có nghĩa là Non-Modal: Bạn vừa có thể bấm cửa sổ tìm kiếm, 
-        // vừa có thể click lại chuột vào cửa sổ màn hình chính (GUI.java) mà không bị kẹt.
-        super(owner, "Tìm kiếm nhân viên - " + phongBan.getTenPB(), false);
-        
-        // Tạo các khối giao diện
-        buildInterface();
-    }
+public TimKiemNhanVienDialog(Window owner, PhongBan phongBan, SimpleDateFormat dateFormat,
+                             String initialCriterion, Runnable onChanged) {
+    super(owner, "Tìm kiếm nhân viên - " + (phongBan == null ? "" : phongBan.getTenPB()),
+          Dialog.ModalityType.MODELESS);
+    this.phongBan = phongBan;
+    this.dateFormat = dateFormat;
+    this.onChanged = onChanged;
+    buildInterface();
 }
 ```
+- Sử dụng `Dialog.ModalityType.MODELESS`: Cho phép người dùng vừa tương tác với hộp thoại tìm kiếm vừa xem màn hình chính.
 
-## 2. DocumentListener - Tìm kiếm Real-time
+---
 
-Khác với việc phải gõ chữ rồi bấm nút "Tìm", công cụ này áp dụng kĩ thuật Real-time. Cứ gõ một ký tự là nó lọc ngay lập tức.
-
+## 2. Giao Diện Bộ Lọc Linh Hoạt (`CardLayout`)
+Cung cấp 7 tiêu chí tìm kiếm: Họ tên, Mã nhân viên, Trạng thái, Vị trí, Tuổi, Giới tính, Thâm niên. Dùng `CardLayout` để chuyển đổi giữa `JTextField` (cho chuỗi, số) và `JComboBox` (cho Giới tính):
 ```java
-// Gắn một Máy nghe (Listener) vào hộp nhập liệu tìm kiếm
-filterInput.getDocument().addDocumentListener(new DocumentListener() {
-    // 3 hàm này bao quát mọi trường hợp: Gõ thêm chữ, Xóa chữ, Dán (Paste) chữ
-    @Override
-    public void insertUpdate(DocumentEvent e) { updateFilterText(); }
-    @Override
-    public void removeUpdate(DocumentEvent e) { updateFilterText(); }
-    @Override
-    public void changedUpdate(DocumentEvent e) { updateFilterText(); }
+criterionBox.addActionListener(event -> {
+    String selected = (String) criterionBox.getSelectedItem();
+    if ("Giới tính".equals(selected)) {
+        filterValueLayout.show(filterValuePanel, "gender");
+    } else {
+        filterValueLayout.show(filterValuePanel, "text");
+    }
+    applyFilter();
 });
-
-private void updateFilterText() {
-    // Lấy nội dung mới nhất
-    filterText = filterInput.getText();
-    // Gọi hàm Load lại Bảng. Hàm refreshTable sẽ xài Filter để gạn lọc dữ liệu.
-    refreshTable(this::matchesCurrentFilter);
-}
 ```
 
-## 3. Thuật toán Bộ Lọc Khoảng Số (Range Filtering)
+---
 
-Hàm `matchesCurrentFilter(NhanVien nv)` sẽ trả về `true` (Giữ lại) hoặc `false` (Bỏ đi). Chiêu thức tinh túy nằm ở đoạn Regex nhận diện dấu trừ (`-`) để tìm kiếm theo độ tuổi.
-
+## 3. Lắng Nghe Sự Kiện & Lọc Thời Gian Thực (`DocumentListener`)
+Lọc dữ liệu ngay khi người dùng nhập hoặc xóa ký tự trên trường tìm kiếm:
 ```java
-private boolean matchesCurrentFilter(NhanVien nv) {
-    if (criterion == null || filterText == null || filterText.isEmpty()) return true;
-    
-    // Đưa chữ về In Thường toàn bộ để khi so sánh chữ "A" và "a" sẽ coi là như nhau.
-    String lowerFilter = filterText.toLowerCase();
+valueField.getDocument().addDocumentListener(new DocumentListener() {
+    @Override
+    public void insertUpdate(DocumentEvent e) { applyFilter(); }
+    @Override
+    public void removeUpdate(DocumentEvent e) { applyFilter(); }
+    @Override
+    public void changedUpdate(DocumentEvent e) { applyFilter(); }
+});
+```
 
-    switch (criterion) {
-        case "Tuổi": {
-            // Lấy chuỗi tuổi hiện tại của nhân viên (Ví dụ: "28")
-            String t = calculateAge(nv); 
-            if (t.isEmpty()) return false;
-            int age = Integer.parseInt(t);
+---
 
-            // BẮT ĐẦU NHẬN DIỆN KHOẢNG SỐ
-            // Nếu chữ nhập vào có chứa dấu gạch ngang (Ví dụ: "20-30")
-            if (lowerFilter.contains("-")) {
-                // Lệnh split chặt chuỗi làm 2 phần: parts[0] = "20" và parts[1] = "30"
-                String[] parts = lowerFilter.split("-");
-                if (parts.length == 2) {
-                    try {
-                        int min = Integer.parseInt(parts[0].trim()); // 20
-                        int max = Integer.parseInt(parts[1].trim()); // 30
-                        
-                        // Nếu tuổi nhân viên là 28 -> return true -> Giữ lại!
-                        return age >= min && age <= max;
-                    } catch (NumberFormatException e) {
-                        return false; // Gõ sai cú pháp (VD: "20-AA") thì loại luôn.
-                    }
-                }
-            }
-            // Nếu chỉ nhập 1 con số (VD: "28"), nó sẽ dùng lệnh contains để tìm.
-            return t.contains(lowerFilter);
+## 4. Thuật Toán Lọc & Hỗ Trợ Khoảng Số
+- **Tìm kiếm chuỗi:** So sánh không phân biệt hoa thường (`toLowerCase().contains(...)`).
+- **Tìm kiếm số (Tuổi, Thâm niên):** Hỗ trợ tìm số chính xác hoặc khoảng số `min-max` (VD: `25-35`):
+```java
+private boolean matchesAgeOrSeniority(int number, String filter) {
+    if (filter == null || filter.trim().isEmpty()) return true;
+    try {
+        if (filter.contains("-")) {
+            String[] parts = filter.split("-", -1);
+            if (parts.length != 2) return false;
+            int min = Integer.parseInt(parts[0].trim());
+            int max = Integer.parseInt(parts[1].trim());
+            return min >= 0 && max >= min && number >= min && number <= max;
         }
-        case "Họ tên":
-            return nv.getFullName().toLowerCase().contains(lowerFilter);
+        return number == Integer.parseInt(filter.trim());
+    } catch (NumberFormatException exception) {
+        return false;
     }
-    return true;
 }
 ```
-
-## 4. Quản lý Sắp xếp (TableRowSorter) và Chỉ số Ảo
-
-Mọi bảng trong Swing đều có "Lớp hiển thị ảo" (View). Khi bạn click vào tiêu đề, Java sẽ tráo thứ tự của Lớp hiển thị ảo đi, nhưng Mảng dữ liệu ở dưới (Model) thì không hề nhúc nhích.
-
+Sau mỗi lần lọc, hệ thống tự động cập nhật nhãn số lượng:
 ```java
-// Kích hoạt Sort
-TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(tableModel);
-table.setRowSorter(sorter);
-```
-**Hậu quả:** Anh nhân viên "Nguyễn Văn A" ở vị trí thứ 0 trong Mảng, nhưng bị Sort văng xuống dòng thứ 5 trên màn hình. Nếu bạn lấy chuột Click đúp vào dòng số 5, hệ thống sẽ lấy `get(5)` và sửa nhầm thành "Trần Văn B"!
-
-**Cách khắc phục:**
-```java
-private void quickEditCell(int viewRow, int viewCol) {
-    // Ép vị trí hiển thị dòng 5 (viewRow = 5) 
-    // lùi về đúng bản chất vị trí trong mảng dữ liệu gốc (modelRow = 0)
-    int modelRow = table.convertRowIndexToModel(viewRow);
-    int modelCol = table.convertColumnIndexToModel(viewCol);
-    
-    // An tâm xài biến modelRow!
-    NhanVien nv = displayedEmployees.get(modelRow);
-}
+ketQuaLocLabel.setText("Số lượng đã lọc: " + displayedEmployees.size());
 ```
 
-## 5. Bắt sự kiện Chuột phải Thông minh (Smart Context Menu)
+---
 
-Làm sao để click chuột phải nhưng vẫn bảo toàn được tập hợp các dòng đang bôi đen từ trước?
-
-```java
-private void showContextMenu(java.awt.event.MouseEvent event) {
-    if (!event.isPopupTrigger()) return; // Chỉ chạy khi là Click Phải
-    
-    // Tọa độ mũi tên chuột đang chiếu vào dòng nào?
-    int row = table.rowAtPoint(event.getPoint());
-    
-    // KIỂM TRA THÔNG MINH:
-    // Nếu chuột phải đang click TRÚNG vào 1 dòng đã bị bôi đen màu xanh rồi...
-    // Thì LỆNH IF DƯỚI ĐÂY BỊ BỎ QUA. (Tức là vẫn giữ nguyên khối 10 dòng đang bôi đen)
-    // Nếu chuột phải click TRƯỢT ra ngoài (vào 1 dòng màu trắng)...
-    if (!table.isRowSelected(row)) {
-        // ...Thì nó xóa bôi đen của khối cũ, và chỉ bôi đen dòng màu trắng đó thôi!
-        table.setRowSelectionInterval(row, row);
-    }
-
-    lastClickedRow = row; // Ghi nhớ dòng bị click để tý nữa Mở Hồ Sơ / Sửa
-    contextMenu.show(table, event.getX(), event.getY());
-}
-```
+## 5. Bảng Dữ Liệu & Đồng Bộ Ngược (Callback `onChanged`)
+- Bảng hỗ trợ sắp xếp qua `TableRowSorter` với `Comparator` ngày tháng chuẩn.
+- Hỗ trợ chỉnh sửa trực tiếp trên bảng hoặc click chuột phải -> *Chỉnh sửa nhanh ô này*.
+- Khi dữ liệu nhân viên được cập nhật từ hộp thoại tìm kiếm, lệnh `onChanged.run()` được gọi để làm mới bảng ở màn hình chính.

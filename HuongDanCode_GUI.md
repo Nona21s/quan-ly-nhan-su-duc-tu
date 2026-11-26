@@ -1,174 +1,150 @@
-# Hướng dẫn chuyên sâu toàn diện: GUI.java
+# Hướng Dẫn Code: GUI.java
 
-Lớp `GUI.java` là trái tim của ứng dụng. Kế thừa từ `JFrame`, nó tạo ra cửa sổ gốc bao phủ toàn màn hình và chứa toàn bộ cơ chế điều hướng chính.
+Lớp `GUI.java` là cửa sổ chính của ứng dụng, kế thừa từ `JFrame`, chịu trách nhiệm điều phối toàn bộ giao diện và dữ liệu giữa phòng ban, nhân viên và các tính năng phụ trợ.
 
-## 1. Khởi tạo Giao diện và UIManager (Constructor)
+---
 
-Ngay khi khởi động, hàm tạo (constructor) của `GUI` thiết lập các thông số cốt lõi.
-
+## 1. Khởi Tạo Cửa Sổ & Giao Diện Chung
 ```java
 public GUI() {
-    super("Quản lý nhân sự công ty Thành Hưng");
-    
-    // UIManager cho phép can thiệp vào giao diện mặc định của Java Swing
-    // Đổi màu nền của tất cả các Panel và Hộp thoại (JOptionPane)
+    super("Quản lý nhân sự công ty Đức Tú");
     UIManager.put("Panel.background", BACKGROUND);
     UIManager.put("OptionPane.background", BACKGROUND);
     UIManager.put("OptionPane.messageFont", APP_FONT);
-    
-    // Ép SimpleDateFormat phải phân tích ngày tháng cực kỳ khắt khe (VD: Không có ngày 32/13/2020)
     DATE_FORMAT.setLenient(false);
-    
-    // Đóng cửa sổ là tắt luôn tiến trình chạy ngầm của Java
     setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    
-    // Xây dựng các nút bấm, danh sách, bảng biểu...
     buildInterface();
-    
-    // Ép cửa sổ phóng to toàn màn hình (Maximize) ngay khi vừa mở lên
     setExtendedState(JFrame.MAXIMIZED_BOTH);
 }
 ```
+- **Thiết lập:** Cấu hình màu nền, font chữ qua `UIManager`, khóa định dạng ngày nghiêm ngặt (`setLenient(false)`), và phóng to toàn màn hình khi khởi chạy.
 
-## 2. Quản lý Phòng Ban (JList & DefaultListModel)
+---
 
-Dữ liệu phòng ban không tự nhiên mà có trên màn hình. Nó được quản lý qua mô hình **Model-View**. `DefaultListModel` (Model) giữ dữ liệu thật, còn `JList` (View) chỉ là cái vỏ hiển thị.
-
+## 2. Quản Lý Phòng Ban (`JList` & `DefaultListModel`)
+Dữ liệu phòng ban được quản lý qua `DefaultListModel<PhongBan>`:
 ```java
-// Khai báo Model chứa các object PhongBan
 private final DefaultListModel<PhongBan> phongBanModel = new DefaultListModel<>();
-// Gắn Model vào JList
 private final JList<PhongBan> phongBanList = new JList<>(phongBanModel);
 
-// Bắt sự kiện: Mỗi khi người dùng click chọn 1 phòng ban khác nhau trên List
+// Hiển thị tên phòng, trưởng phòng và số lượng nhân viên
+phongBanList.setCellRenderer((list, value, index, selected, focus) -> {
+    JLabel label = new JLabel(value == null ? "" : createPhongBanDisplayText(value));
+    ...
+    return label;
+});
+
+// Khi chọn phòng ban khác, đồng bộ thông tin form và bảng nhân viên
 phongBanList.addListSelectionListener(event -> {
-    // Tránh việc sự kiện bị gọi 2 lần (lúc nhấn chuột xuống và lúc nhả chuột ra)
     if (!event.getValueIsAdjusting()) {
         loadSelectedPhongBan();
     }
 });
+```
 
-private void loadSelectedPhongBan() {
-    // Lấy ra Object PhongBan đang được người dùng bôi đen
-    PhongBan phongBan = phongBanList.getSelectedValue();
-    if (phongBan == null) return;
-    
-    // Đẩy thông tin của phòng ban đó lên Form nhập liệu bên dưới
-    tenPhongBanField.setText(phongBan.getTenPB());
-    truongPhongField.setText(phongBan.getIdTruongPhong());
-    
-    // Đếm tổng số nhân viên của phòng ban và đẩy lên Form
-    int tong = (phongBan.getNhanVien() != null) ? phongBan.getNhanVien().size() : 0;
-    tongSoNhanVienField.setText(String.valueOf(tong));
-    
-    // Đồng thời ra lệnh cho Bảng Nhân Viên load danh sách người của phòng ban này
-    refreshNhanVienTable();
+---
+
+## 3. Bảng Nhân Viên & Chỉnh Sửa Trực Tiếp (Inline-Editing)
+Khởi tạo bảng với `DefaultTableModel` tùy biến để kiểm soát ô nào được chỉnh sửa trực tiếp:
+```java
+private DefaultTableModel createFeature7InlineEditingModel() {
+    return new DefaultTableModel(
+            new Object[] { "Mã NV", "Họ tên", "Ngày sinh", "Ngày vào làm", "Số điện thoại", "Giới tính", "Trạng thái", "Vị trí", "Ngày công" }, 0) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return column <= 6; // Cột 7 (Vị trí) và 8 (Ngày công) không sửa trực tiếp
+        }
+
+        @Override
+        public void setValueAt(Object aValue, int row, int column) {
+            if (row < 0 || row >= displayedNhanViens.size() || aValue == null) return;
+            NhanVien nv = displayedNhanViens.get(row);
+            String val = aValue.toString().trim();
+            try {
+                switch (column) {
+                    case 0: nv.setID(val); break;
+                    case 1: nv.setFullName(val); break;
+                    case 2: nv.setBirthDate(DATE_FORMAT.parse(val)); break;
+                    case 3: nv.setNgayVaoLam(DATE_FORMAT.parse(val)); break;
+                    case 4: nv.setSoDT(val); break;
+                    case 5: nv.setGioiTinh("Nam".equals(val)); break;
+                    case 6: nv.setTrangThai(val); break;
+                    default: return;
+                }
+            } catch (ParseException e) {
+                showError("Định dạng ngày không hợp lệ.");
+                return;
+            }
+            super.setValueAt(aValue, row, column);
+        }
+    };
 }
 ```
-
-## 3. Khối lệnh Bảng Nhân Viên (JTable & Inline-Editing)
-
-Đây là nơi khởi tạo "Khối dữ liệu" cho Bảng Danh sách Nhân Viên. Code sử dụng kĩ thuật *Anonymous Class* (Lớp nặc danh) để ghi đè hàm trực tiếp.
-
+Nhúng menu thả xuống cho Giới tính và Trạng thái:
 ```java
-private final DefaultTableModel nhanVienModel = new DefaultTableModel(
-        new Object[] { "Mã NV", "Họ tên", "Ngày sinh", "Ngày vào làm", "Số điện thoại", "Giới tính", "Trạng thái", "Vị trí", "Ngày công" }, 0) {
-    
-    // QUYẾT ĐỊNH CỘT NÀO ĐƯỢC SỬA BẰNG CÁCH CLICK ĐÚP
-    @Override
-    public boolean isCellEditable(int row, int column) {
-        // Chỉ cột từ 0 tới 6 mới cho phép sửa trực tiếp trên bảng.
-        // Cột 7 (Vị trí) tự tính từ lịch sử, Cột 8 (Ngày công) tự tính bằng công thức nên khóa lại.
-        return column >= 0 && column <= 6;
-    }
+nhanVienTable.getColumnModel().getColumn(5).setCellEditor(new DefaultCellEditor(new JComboBox<>(GIOI_TINH)));
+nhanVienTable.getColumnModel().getColumn(6).setCellEditor(new DefaultCellEditor(new JComboBox<>(TRANG_THAI)));
+```
 
-    // XỬ LÝ LƯU DỮ LIỆU KHI GÕ XONG (ENTER)
-    @Override
-    public void setValueAt(Object aValue, int row, int column) {
-        if (row < 0 || row >= displayedNhanViens.size() || aValue == null) return;
-        
-        // Móc ra đúng NhanVien ứng với dòng đó
-        NhanVien nv = displayedNhanViens.get(row);
-        String val = aValue.toString().trim();
-        boolean changed = false;
-        
-        switch (column) {
-            case 0: nv.setID(val); changed = true; break;
-            case 2: // Ngày sinh
-                try {
-                    nv.setBirthDate(DATE_FORMAT.parse(val));
-                    changed = true;
-                } catch (Exception e) {
-                    showError("Ngày sinh không hợp lệ.");
-                    return; // Văng ra ngoài, từ chối sửa
-                }
-                break;
-            case 5: // Giới tính từ JComboBox (Trường hợp "Nam" thì true, "Nữ" thì false)
-                nv.setGioiTinh("Nam".equals(val));
-                changed = true;
-                break;
+---
+
+## 4. Sắp Xếp Bảng & Khóa Cố Định Cột
+```java
+private void setupFeature6SmartSorting() {
+    TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(nhanVienModel);
+    nhanVienTable.setRowSorter(sorter);
+    Comparator<String> dateComparator = (s1, s2) -> {
+        try {
+            if (s1 == null || s1.isEmpty()) return s2 == null || s2.isEmpty() ? 0 : -1;
+            if (s2 == null || s2.isEmpty()) return 1;
+            return DATE_FORMAT.parse(s1).compareTo(DATE_FORMAT.parse(s2));
+        } catch (ParseException e) {
+            return s1.compareTo(s2);
         }
-        
-        // Cập nhật lại giao diện bảng nếu lưu thành công
-        if (changed) super.setValueAt(aValue, row, column);
-    }
-};
-
-// KHÓA KÉO THẢ CỘT: Tránh làm vỡ cấu trúc thuật toán index (0, 1, 2...) ở phía trên
+    };
+    sorter.setComparator(2, dateComparator);
+    sorter.setComparator(3, dateComparator);
+}
+// Khóa kéo thả cột để đảm bảo thứ tự index
 nhanVienTable.getTableHeader().setReorderingAllowed(false);
-
-// NHÚNG JCOMBOBOX (Menu thả xuống) vào bảng
-javax.swing.JComboBox<String> cbGioiTinh = new javax.swing.JComboBox<>(new String[]{"Nam", "Nữ"});
-nhanVienTable.getColumnModel().getColumn(5).setCellEditor(new javax.swing.DefaultCellEditor(cbGioiTinh));
 ```
 
-## 4. Layout (Sắp xếp không gian)
+---
 
-Giao diện Form thêm nhân viên sử dụng `GridLayout` để tạo ô cờ, giúp các nhãn và ô nhập xếp thẳng hàng tăm tắp.
-
-```java
-// Tạo khung với cấu trúc Lưới (Grid) gồm: 4 hàng, 6 cột. Khoảng cách ngang dọc là 6px và 5px
-JPanel fields = new JPanel(new GridLayout(4, 6, 6, 5));
-
-// Việc add vào lưới sẽ đi theo thứ tự: Từ trái sang phải, xong hàng 1 sẽ nhảy xuống hàng 2
-fields.add(new JLabel("Mã NV"));
-fields.add(new JLabel("Họ tên"));
-fields.add(new JLabel("Ngày sinh"));
-fields.add(new JLabel("Ngày vào làm"));
-fields.add(new JLabel("Số điện thoại"));
-fields.add(new JLabel("Quê quán"));
-// Hàng 2: Điền các ô nhập liệu tương ứng nằm ngay dưới các Nhãn (Labels)
-fields.add(maNhanVienField);
-fields.add(hoTenField);
-// ...
-```
-
-## 5. Thuật toán Sửa Hàng Loạt (Bulk-Editing)
-
-Sức mạnh của việc cho phép bôi đen nhiều dòng (MULTIPLE_INTERVAL_SELECTION).
-
+## 5. Thao Tác Chuột Phải & Sửa Hàng Loạt (Bulk-Editing)
+- **Menu chuột phải:** Bắt sự kiện thông minh, bảo toàn các dòng đã được bôi đen.
+- **Sửa trạng thái hàng loạt:** Quy đổi chỉ số hiển thị sang mô hình dữ liệu qua `convertRowIndexToModel`:
 ```java
 private void bulkEditStatus() {
-    // 1. Quét ra mảng các chỉ số dòng đang bị bôi đen
     int[] selectedRows = nhanVienTable.getSelectedRows();
     if (selectedRows.length == 0) return;
-    
-    // 2. Hiện Hộp thoại (JOptionPane) xin ý kiến người dùng
-    String[] statuses = {"Đang làm", "Nghỉ phép", "Nghỉ việc", "Thử việc"};
-    String newStatus = (String) JOptionPane.showInputDialog(this, 
-        "Chọn trạng thái mới:", "Sửa trạng thái", JOptionPane.QUESTION_MESSAGE, null, statuses, statuses[0]);
-        
+
+    String newStatus = (String) JOptionPane.showInputDialog(this,
+            "Chọn trạng thái mới:", "Sửa trạng thái hàng loạt",
+            JOptionPane.QUESTION_MESSAGE, null, TRANG_THAI, TRANG_THAI[0]);
+
     if (newStatus != null) {
         for (int viewRow : selectedRows) {
-            // Ép vị trí giao diện (view) về vị trí gốc trong Array (model)
-            // CỰC KỲ QUAN TRỌNG VÌ: Bảng có thể đang bị User bấm sắp xếp (Sort) đảo lộn vị trí!
-            int modelRow = nhanVienTable.convertRowIndexToModel(viewRow);
-            
-            // Tìm ra nhân viên và đổi trạng thái
-            NhanVien nv = displayedNhanViens.get(modelRow);
-            nv.setTrangThai(newStatus);
+            getNhanVienAt(viewRow).setTrangThai(newStatus);
         }
-        refreshNhanVienTable(); // Vẽ lại Bảng
+        refreshNhanVienTable();
     }
 }
+
+private NhanVien getNhanVienAt(int viewRow) {
+    return displayedNhanViens.get(nhanVienTable.convertRowIndexToModel(viewRow));
+}
+```
+
+---
+
+## 6. Tính Ngày Công & Reset Ngày Công
+Lấy dữ liệu ngày làm và ngày chuẩn (mặc định 26), tạo đối tượng `NgayCong` gắn vào nhân viên:
+```java
+double soNgayDaLam = Double.parseDouble(ngayCongField.getText().trim());
+double soNgayChuan = Double.parseDouble(ngayChuanField.getText().trim());
+NhanVien nhanVien = getNhanVienAt(viewIndex);
+NgayCong ngayCong = new NgayCong(nhanVien, soNgayDaLam, soNgayChuan);
+nhanVien.setNgayCong(ngayCong);
+refreshNhanVienTable();
 ```

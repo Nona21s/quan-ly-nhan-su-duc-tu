@@ -1,32 +1,27 @@
-# Hướng dẫn chuyên sâu toàn diện: GUINhanVien.java
+# Hướng Dẫn Code: GUINhanVien.java
 
-`GUINhanVien.java` là một khối JDialog cực kỳ phức tạp dùng để hiển thị và chỉnh sửa toàn bộ 3 vùng dữ liệu của nhân viên: **Thông tin cá nhân**, **Bằng cấp/Trình độ**, và **Lịch sử chức vụ**.
+Lớp `GUINhanVien.java` là hộp thoại `JDialog` dạng Modal, quản lý hồ sơ chi tiết nhân viên với 3 tab: **Thông tin cá nhân**, **Trình độ học vấn**, và **Lịch sử chức vụ**.
 
-## 1. Thiết kế JDialog Modal & Kỹ thuật JTabbedPane
+---
 
-Trái ngược với Cửa sổ Tìm Kiếm, Cửa sổ Hồ Sơ Nhân Viên mang tính chất "Buộc phải xử lý xong mới được làm việc khác" (Modal = true).
-
+## 1. Khởi Tạo Modal JDialog & Điều Hướng Tab
 ```java
 public class GUINhanVien extends JDialog {
-    // Thuộc tính JTabbedPane được khai báo toàn cục để chia màn hình làm nhiều tab
     private final JTabbedPane tabs = new JTabbedPane();
+    private final NhanVien nhanVien;
+    private final Runnable onSaved;
 
-    public GUINhanVien(JFrame owner, NhanVien nhanVien, SimpleDateFormat dateFormat, Runnable onSaved) {
-        // Tham số "true" ở hàm super ép cửa sổ thành chế độ Modal.
-        // Khi cửa sổ này mở lên, màn hình chính ở dưới sẽ bị đóng băng.
-        super(owner, "Hồ sơ nhân viên: " + nhanVien.getFullName(), true);
-        
-        // Nhận dữ liệu truyền từ GUI.java sang (Bản copy của NhanVien, format ngày tháng...)
+    public GUINhanVien(Window owner, NhanVien nhanVien, SimpleDateFormat dateFormat, Runnable onSaved) {
+        super(owner, "Hồ sơ nhân viên - " + nhanVien.getFullName(),
+              Dialog.ModalityType.APPLICATION_MODAL);
         this.nhanVien = nhanVien;
         this.dateFormat = dateFormat;
-        this.onSaved = onSaved; // Hàm sẽ được gọi lại sau khi Lưu thành công!
-        
-        // ... (Khởi tạo các thành phần đồ họa)
+        this.onSaved = onSaved;
+        nhanVien.capNhatViTriTheoChucVuHienTai();
+        buildInterface();
     }
 
-    // Cơ chế điều hướng linh hoạt (Navigation)
-    // Các file khác có thể gọi dialog.setSelectedTab(2) để "nhảy" thẳng 
-    // vào tab Lịch Sử Chức Vụ ngay khi cửa sổ vừa bật lên.
+    // Nhảy trực tiếp đến tab chỉ định (VD: Tab 2 - Lịch sử chức vụ)
     public void setSelectedTab(int index) {
         if (index >= 0 && index < tabs.getTabCount()) {
             tabs.setSelectedIndex(index);
@@ -35,124 +30,99 @@ public class GUINhanVien extends JDialog {
 }
 ```
 
-## 2. Giao diện Tab Thông tin cá nhân & Quê quán
+---
 
-Mọi dữ liệu không còn là Text tự do nữa, mà được thiết kế ép theo chuẩn.
-
+## 2. Tab Thông Tin Cá Nhân
+Sử dụng `GridLayout` kết hợp `CalendarDateField` cho trường ngày sinh và ngày vào làm; khóa ô Vị trí vì vị trí phụ thuộc vào lịch sử chức vụ:
 ```java
 private JPanel createBasicInfoPanel() {
-    // Tạo lưới 9 hàng, 2 cột (Một cột chứa Tên nhãn, một cột chứa Khung nhập liệu)
     JPanel form = new JPanel(new GridLayout(9, 2, 8, 8));
-    
-    // addField là một hàm tiện ích tự viết để gộp Label và Field vào Lưới trong 1 dòng lệnh.
     addField(form, "Mã nhân viên:", idField);
-    addField(form, "Quê quán:", queQuanField); // Field Quê Quán mới được bổ sung
-    
-    // Dùng JComboBox thả xuống thay vì JTextField để chống việc người dùng nhập 
-    // sai chính tả chữ "Nghỉ việc" thành "nghĩ diệt" gây sụp đổ CSDL.
+    addField(form, "Họ tên:", nameField);
+    addField(form, "Ngày sinh (dd/MM/yyyy):", birthDateField);
+    addField(form, "Ngày vào làm (dd/MM/yyyy):", hireDateField);
+    addField(form, "Số điện thoại:", phoneField);
+    addField(form, "Quê quán:", queQuanField);
+    addField(form, "Giới tính:", genderBox);
     addField(form, "Trạng thái:", statusBox);
-    
-    // Đặc biệt: Khóa chết ô Vị trí. 
-    // Vì Vị trí không được phép sửa bằng tay, nó BẮT BUỘC phải ăn theo Lịch Sử Chức Vụ.
-    positionField.setEditable(false);
+    addField(form, "Vị trí hiện tại:", positionField);
+    positionField.setEditable(false); // Không sửa tay
     return form;
 }
 ```
 
-## 3. Hàm Save: Cập nhật dữ liệu từ View vào Object NhanVien
+---
 
-Khi bấm nút Lưu, Java phải thực hiện Validate (kiểm tra an toàn) cực kỳ gắt gao trước khi ghi đè thuộc tính.
-
+## 3. Lưu Thông Tin & Kích Hoạt Callback
+Khi người dùng bấm **Lưu hồ sơ**, thông tin cơ bản được kiểm tra hợp lệ, gán vào đối tượng `NhanVien`, đóng hộp thoại và kích hoạt `onSaved` để màn hình chính cập nhật lại:
 ```java
 private void saveBasicInfo() {
-    try {
-        // Kiểm tra xem trường Mã Nhân Viên có bị xóa trắng không?
-        String idStr = idField.getText().trim();
-        if (idStr.isEmpty()) throw new Exception("Mã nhân viên không được để trống!");
-        
-        // Kiểm tra tính hợp lệ của Ngày Sinh bằng hàm parseRequiredDate (do ta tự viết)
-        // Nếu ngày sinh nhập linh tinh "Abcxyz", hàm parseRequiredDate sẽ quăng Exception.
-        nhanVien.setBirthDate(parseRequiredDate(birthDateField.getDate(), "Ngày sinh"));
-        
-        // Set dữ liệu Text bình thường
-        nhanVien.setQueQuan(queQuanField.getText().trim());
-        
-        // Đóng hộp thoại lại
-        dispose(); 
-        
-        // ĐÁNH THỨC GUI CHÍNH: Gọi hàm Runable (Callback) truyền từ GUI.java 
-        // để bảo GUI.java hãy refresh lại bảng, vì tôi sửa dữ liệu xong rồi!
-        if (onSaved != null) onSaved.run();
-        
-    } catch (Exception ex) {
-        // Nếu quá trình lấy dữ liệu có 1 bước lỗi, lập tức văng Popup cảnh báo đỏ, từ chối Lưu.
-        JOptionPane.showMessageDialog(this, ex.getMessage(), "Lỗi nhập liệu", JOptionPane.ERROR_MESSAGE);
+    if (idField.getText().trim().isEmpty() || nameField.getText().trim().isEmpty()) {
+        showError("Mã nhân viên và họ tên không được để trống.");
+        return;
+    }
+    nhanVien.setID(idField.getText().trim());
+    nhanVien.setFullName(nameField.getText().trim());
+    nhanVien.setBirthDate(birthDateField.getDate());
+    nhanVien.setNgayVaoLam(hireDateField.getDate());
+    nhanVien.setSoDT(phoneField.getText().trim());
+    nhanVien.setQueQuan(queQuanField.getText().trim());
+    nhanVien.setGioiTinh(genderBox.getSelectedIndex() == 0);
+    nhanVien.setTrangThai((String) statusBox.getSelectedItem());
+    dispose();
+    if (onSaved != null) {
+        onSaved.run();
     }
 }
 ```
 
-## 4. Thuật toán Thông minh: Tự chốt sổ Lịch sử Chức vụ
+---
 
-Thuật toán vĩ đại nhất của class này là tính năng "Tự Động Kết Thúc Cũ, Khởi Đầu Mới". Khi thêm chức vụ Trưởng Phòng, hệ thống tự động chốt ngày kết thúc cho chức vụ Nhân Viên trước đó bằng đúng ngày được lên chức!
-
+## 4. Quản Lý Chức Vụ & Tự Động Kết Thúc Chức Vụ Cũ
+Khi thêm chức vụ mới (`row < 0`), phương thức `themChucVu` trong `NhanVien` kiểm tra trùng lặp và tự động cập nhật ngày kết thúc cho chức vụ trước đó:
 ```java
 private void editChucVu(int row) {
-    // Bỏ qua phần tạo giao diện nhập ngày tháng...
-    Date start = startField.getDate(); 
-    Date end = endField.getDate(); 
-    
-    // Nếu row < 0 tức là chức năng TẠO MỚI.
+    ...
+    ChucVu candidate = new ChucVu(nameField.getText().trim(), start, end);
     if (row < 0) {
-        java.util.List<ChucVu> history = nhanVien.getLichSuChucVu();
-        
-        if (!history.isEmpty()) {
-            // "Chụp" lấy chiếc ghế chức vụ gần đây nhất (Phần tử cuối mảng)
-            ChucVu last = history.get(history.size() - 1);
-            
-            // Trí tuệ nhân tạo: Nếu chiếc ghế cũ đó chưa có "Ngày Mất Chức" (End Date đang NULL)
-            if (last.getNgayKetthuc() == null) {
-                // Hãy lấy "Ngày Lên Chức" (Start) của chiếc ghế mới, 
-                // phang thẳng vào "Ngày Mất Chức" của chiếc ghế cũ!
-                last.setNgayKetthuc(start);
-                
-                // Đồng bộ thay đổi đó lên cái Bảng Đồ Họa 
-                // Cột thứ 3 (index=2) là ô Ngày Kết Thúc. Cập nhật nó ngay.
-                chucVuModel.setValueAt(formatDate(start), history.size() - 1, 2);
-            }
+        List<ChucVu> history = nhanVien.getLichSuChucVu();
+        ChucVu previousOpen = history.isEmpty() ? null : history.get(history.size() - 1);
+        nhanVien.themChucVu(candidate); // Tự chốt ngày kết thúc cho previousOpen nếu còn mở
+        if (previousOpen != null && previousOpen.getNgayKetthuc() != null) {
+            chucVuModel.setValueAt(formatDate(previousOpen.getNgayKetthuc()), history.size() - 2, 2);
         }
-        
-        // Sau khi "đảo chính" xong, đường đường chính chính thêm chiếc ghế mới vào danh sách.
-        history.add(current);
-        chucVuModel.addRow(new Object[] { current.getTenChucVu(), formatDate(start), formatDate(end) });
+        chucVuModel.addRow(new Object[] { candidate.getTenChucVu(), formatDate(start), formatDate(end) });
+    } else {
+        nhanVien.validateChucVu(candidate, current);
+        current.setTenChucVu(candidate.getTenChucVu());
+        current.setNgayNhan(start);
+        current.setNgayKetthuc(end);
+        chucVuModel.setValueAt(current.getTenChucVu(), row, 0);
+        chucVuModel.setValueAt(formatDate(start), row, 1);
+        chucVuModel.setValueAt(formatDate(end), row, 2);
     }
+    nhanVien.capNhatViTriTheoChucVuHienTai();
+    positionField.setText(value(nhanVien.getViTri()));
 }
 ```
 
-## 5. Đệ quy trang trí Đồ Họa Hàng Loạt (styleComponents)
+---
 
-Thay vì phải đi tìm từng nút bấm để gọi lệnh `setBackground`, tác giả viết ra hàm Đệ Quy quét như virus lan truyền qua mọi ngóc ngách của Cửa Sổ.
-
+## 5. Đệ Quy Định Dạng Giao Diện
+Quét đệ quy toàn bộ các component con để áp dụng giao diện nhất quán qua `UITheme`:
 ```java
 private void styleComponents(Container container) {
-    // Quét từng linh kiện con trực tiếp
+    container.setBackground(BACKGROUND);
     for (Component component : container.getComponents()) {
-        
+        component.setFont(APP_FONT);
         if (component instanceof JButton button) {
-            // Nhuộm màu
-            button.setBackground(buttonColor(button.getText()));
-            button.setForeground(Color.BLACK);
-            
+            UITheme.styleButton(button);
+        } else if (component instanceof JTextField field) {
+            UITheme.styleTextField(field);
         } else if (component instanceof JTable table) {
-            // Trang trí bảng và KHÓA KÉO THẢ CỘT
-            table.setRowHeight(28);
-            table.getTableHeader().setReorderingAllowed(false);
+            UITheme.styleTable(table);
         }
-        
-        // PHÉP ĐỆ QUY KINH ĐIỂN:
-        // Nếu linh kiện con này bản thân nó lại là một cái Hộp chứa (Container)
         if (component instanceof Container child) {
-            // Gọi lại chính hàm styleComponents để nó chui vào cái hộp đó quét tiếp!
-            // Quá trình sẽ lặp lại liên tục cho đến khi chạm tới linh kiện sâu nhất trong form.
             styleComponents(child);
         }
     }
